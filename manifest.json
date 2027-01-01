@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DM Search",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Puts message search back in Instagram web chats. Only scrolls and reads the open chat; nothing leaves the page.",
   "content_scripts": [{ "matches": ["https://www.instagram.com/*"], "js": ["search.js"] }]
 }

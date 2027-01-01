@@ -7,7 +7,7 @@ Instagram removed the ability to search inside your chats, so this puts it back.
 1. Hit Code > Download ZIP on this page and unzip it somewhere it can stay.
 2. Open `brave://extensions` (or `chrome://extensions`) and turn on Developer mode.
 3. Click Load unpacked and pick the folder.
-4. Reload Instagram, open a chat, click the 🔍 on the right.
+4. Reload Instagram, open a chat, click the search icon next to the call buttons.
 
 ## Use
 

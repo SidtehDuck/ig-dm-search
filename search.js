@@ -6,26 +6,39 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const inChat = () => /^\/direct\/t\//.test(location.pathname);
 
+  const icon = (d) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const GLASS = icon('<circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5.5 5.5"/>');
+  const BUTTON = `button { display:flex; padding:8px; margin:0; color:inherit; background:none; border:0; border-radius:8px; cursor:pointer }
+      button:hover { opacity:.6 }
+      button:focus-visible { outline:2px solid #0095f6; outline-offset:-2px }`;
+
+  // The button lives in the chat header, next to the call icons.
+  const btnHost = document.createElement("div");
+  const btnRoot = btnHost.attachShadow({ mode: "open" });
+  btnRoot.innerHTML = `<style>${BUTTON}</style><button title="Search this chat" aria-label="Search this chat">${GLASS}</button>`;
+
+  // The bar sits right under the header, as wide as the chat.
   const host = document.createElement("div");
-  host.style.cssText = "position:fixed;right:16px;top:84px;z-index:2147483647;display:none";
+  host.style.cssText = "position:fixed;z-index:2147483647;display:none";
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `
     <style>
-      div { display:flex; gap:6px; align-items:center; font:14px system-ui; color:#eee; background:#262626;
-            border:1px solid #555; border-radius:10px; padding:6px; box-shadow:0 4px 16px #0006 }
-      input { width:170px; font:inherit; color:#fff; background:#111; border:1px solid #555; border-radius:6px; padding:5px 8px }
-      button { font:inherit; color:#fff; background:#3a3a3a; border:0; border-radius:6px; padding:5px 9px; cursor:pointer }
-      button:hover { background:#555 }
-      #msg { max-width:230px }
-      #msg:empty, [hidden] { display:none }
+      #bar { display:flex; align-items:center; gap:4px; padding:8px 12px; font:14px system-ui,sans-serif;
+             border-bottom:1px solid color-mix(in srgb, currentColor 15%, transparent) }
+      label { flex:1; min-width:0; display:flex; align-items:center; gap:10px; padding:0 14px; height:38px;
+              border-radius:19px; background:color-mix(in srgb, currentColor 10%, transparent) }
+      label svg { width:16px; height:16px; flex:none; opacity:.6 }
+      input { flex:1; min-width:0; font:inherit; color:inherit; background:none; border:0; outline:0 }
+      input::placeholder { color:inherit; opacity:.6 }
+      #msg { flex:none; max-width:55%; opacity:.6; font-size:12px }
+      ${BUTTON}
+      #bar button svg { width:20px; height:20px }
     </style>
-    <button id="open" title="Search this chat">🔍</button>
-    <div id="bar" hidden>
-      <input id="q" placeholder="Search this chat" aria-label="Search this chat">
-      <button id="older" title="Older match (Enter)">↑</button>
-      <button id="newer" title="Newer match (Shift+Enter)">↓</button>
-      <span id="msg" role="status"></span>
-      <button id="close" title="Close (Esc)">✕</button>
+    <div id="bar">
+      <label>${GLASS}<input id="q" placeholder="Search this chat" aria-label="Search this chat" autocomplete="off"><span id="msg" role="status"></span></label>
+      <button id="older" title="Older match (Enter)" aria-label="Older match">${icon('<path d="m5 15 7-7 7 7"/>')}</button>
+      <button id="newer" title="Newer match (Shift+Enter)" aria-label="Newer match">${icon('<path d="m5 9 7 7 7-7"/>')}</button>
+      <button id="close" title="Close (Esc)" aria-label="Close search">${icon('<path d="M5 5l14 14M19 5 5 19"/>')}</button>
     </div>`;
   const $ = (id) => root.getElementById(id);
   document.documentElement.append(host);
@@ -41,7 +54,11 @@
     if (el) {
       el.style.outline = "3px solid #ffd60a";
       el.style.borderRadius = "6px";
-      el.scrollIntoView({ block: "center" });
+      // not scrollIntoView: that also scrolls the page and pushes the header away
+      const list = findList();
+      if (!list) return;
+      const r = el.getBoundingClientRect(), l = list.getBoundingClientRect();
+      list.scrollBy({ top: r.top + r.height / 2 - l.top - l.height / 2, behavior: "instant" });
     }
   };
   const reset = () => {
@@ -143,14 +160,67 @@
     say(`Match ${i + 1}`);
   }
   const newer = () => !busy && (at > 0 ? show(at - 1) : say("That's the newest match."));
+
+  // Header icons: the row of ~24px icons above the messages, read from the right edge until a wide gap.
+  function headerIcons(list) {
+    const l = list.getBoundingClientRect();
+    const all = [...document.querySelectorAll("svg")]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width >= 18 && r.width <= 32 && r.top >= l.top - 110 && r.bottom <= l.top + 4 && r.left >= l.left && r.right <= l.right + 4)
+      .sort((a, b) => b.r.left - a.r.left);
+    const row = all.slice(0, 1);
+    for (const i of all.slice(1)) {
+      const prev = row[row.length - 1].r;
+      if (prev.left - i.r.right > 40 || Math.abs(prev.top - i.r.top) > 8) break;
+      row.push(i);
+    }
+    // on the left it's the name, not the buttons
+    return row.length && row[0].r.right > l.left + l.width * 0.6 ? row.map((i) => i.el) : [];
+  }
+
+  function placeButton(list) {
+    const icons = headerIcons(list);
+    const first = icons[icons.length - 1];
+    if (first) {
+      btnHost.style.cssText = `flex:none;align-self:center;color:${getComputedStyle(first).color}`;
+      let child = first.closest('[role="button"], button, a') || first;
+      // Climb until the button really lands on the same line, just left of the icons.
+      for (let n = 0; n < 6 && child.parentElement && !child.contains(list); n++, child = child.parentElement) {
+        if (!icons.every((i) => child.parentElement.contains(i))) continue;
+        child.before(btnHost);
+        const b = btnHost.getBoundingClientRect(), f = first.getBoundingClientRect();
+        if (Math.abs(b.top + b.height / 2 - f.top - f.height / 2) < 4 && b.right <= f.left + 2 && f.left - b.right < 40) return true;
+      }
+      btnHost.remove();
+    }
+    return false;
+  }
+
+  function placeBar(list) {
+    const r = list.getBoundingClientRect();
+    let bg = "", p = list;
+    for (; p && !bg; p = p.parentElement) {
+      const c = getComputedStyle(p).backgroundColor;
+      if (!/^rgba\(.*, 0\)$|^transparent$/.test(c)) bg = c;
+    }
+    Object.assign(host.style, { left: r.left + "px", top: r.top + "px", width: list.clientWidth + "px",
+      background: bg || "Canvas", color: getComputedStyle(btnHost).color });
+  }
+
+  const isOpen = () => host.style.display !== "none";
   const toggle = (open) => {
-    $("bar").hidden = !open;
-    $("open").hidden = open;
+    const list = open && findList();
+    if (list) placeBar(list);
+    host.style.display = list ? "block" : "none";
     reset();
-    if (open) $("q").focus();
+    if (list) $("q").select();
+    else if (!open) btnRoot.querySelector("button").blur();
   };
 
-  $("open").onclick = () => toggle(true);
+  btnRoot.querySelector("button").onclick = (e) => {
+    e.stopPropagation();
+    toggle(!isOpen());
+  };
   $("close").onclick = () => toggle(false);
   $("older").onclick = older;
   $("newer").onclick = newer;
@@ -166,12 +236,27 @@
       }
     });
 
-  // Instagram changes chats without reloading the page.
-  let last = "";
-  setInterval(() => {
-    if (location.pathname === last) return;
-    last = location.pathname;
-    host.style.display = inChat() ? "block" : "none";
-    reset();
-  }, 400);
+  // Instagram changes chats and redraws the header without reloading the page, so keep checking.
+  let last = "", misses = 0;
+  function tick() {
+    if (location.pathname !== last) {
+      last = location.pathname;
+      misses = 0;
+      toggle(false);
+      if (!inChat()) btnHost.remove();
+    }
+    if (!inChat()) return;
+    const placed = btnHost.isConnected && btnHost.offsetWidth;
+    if (placed && !isOpen()) return;
+    const list = findList();
+    if (!list) return;
+    if (isOpen()) placeBar(list);
+    if (placed || placeButton(list) || ++misses < 10) return;
+    // No header icons found: float in the corner rather than vanish.
+    const r = list.getBoundingClientRect();
+    btnHost.style.cssText = `position:fixed;z-index:2147483646;top:${r.top + 8}px;right:${innerWidth - r.left - list.clientWidth + 8}px;color:${getComputedStyle(list).color}`;
+    document.documentElement.append(btnHost);
+  }
+  setInterval(tick, 400);
+  for (const type of ["resize", "scroll"]) addEventListener(type, () => isOpen() && tick());
 })();
