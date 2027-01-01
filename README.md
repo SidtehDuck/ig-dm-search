@@ -1,6 +1,6 @@
 # DM Search
 
-Instagram removed the ability to search inside your chats, so this puts it back. It's a small browser extension for the web version, kinda like ctrl+F but it keeps scrolling up till it finds the thing.
+You can search inside a chat on Instagram's phone app (it's tucked away now, but it's there). The website just doesn't have it, so this adds it. It's a small browser extension, kinda like ctrl+F but it keeps scrolling up till it finds the thing.
 
 ## Install
 
